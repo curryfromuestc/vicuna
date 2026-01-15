@@ -4,7 +4,7 @@
 
 
 module vproc_core import vproc_pkg::*; #(
-        // XIF interface configuration (must be provided when instantiating this module)
+        // Direct coupling interface configuration (must be provided when instantiating this module)
         parameter int unsigned           XIF_ID_W                 = 0, // width of instruction IDs
         parameter int unsigned           XIF_MEM_W                = 0, // memory interface width
 
@@ -39,12 +39,55 @@ module vproc_core import vproc_pkg::*; #(
         input  logic                     clk_i,
         input  logic                     rst_ni,
 
-        // eXtension interface
-        vproc_xif.coproc_issue           xif_issue_if,
-        vproc_xif.coproc_commit          xif_commit_if,
-        vproc_xif.coproc_mem             xif_mem_if,
-        vproc_xif.coproc_mem_result      xif_memres_if,
-        vproc_xif.coproc_result          xif_result_if,
+        // Issue interface
+        input  logic                     issue_valid_i,
+        output logic                     issue_ready_o,
+        input  logic [31:0]              issue_instr_i,
+        input  logic [1:0]               issue_mode_i,
+        input  logic [XIF_ID_W-1:0]      issue_id_i,
+        input  logic [31:0]              issue_rs1_i,
+        input  logic [31:0]              issue_rs2_i,
+        input  logic [1:0]               issue_rs_valid_i,
+        output logic                     issue_accept_o,
+        output logic                     issue_writeback_o,
+        output logic                     issue_dualwrite_o,
+        output logic [2:0]               issue_dualread_o,
+        output logic                     issue_loadstore_o,
+        output logic                     issue_exc_o,
+
+        // Commit interface
+        input  logic                     commit_valid_i,
+        input  logic [XIF_ID_W-1:0]      commit_id_i,
+        input  logic                     commit_kill_i,
+
+        // VLSU memory interface
+        output logic                     vlsu_mem_valid_o,
+        input  logic                     vlsu_mem_ready_i,
+        output logic [XIF_ID_W-1:0]      vlsu_mem_id_o,
+        output logic [31:0]              vlsu_mem_addr_o,
+        output logic                     vlsu_mem_we_o,
+        output logic [XIF_MEM_W/8-1:0]   vlsu_mem_be_o,
+        output logic [XIF_MEM_W-1:0]     vlsu_mem_wdata_o,
+        output logic                     vlsu_mem_last_o,
+        output logic                     vlsu_mem_spec_o,
+        input  logic                     vlsu_mem_resp_exc_i,
+        input  logic [5:0]               vlsu_mem_resp_exccode_i,
+        input  logic                     vlsu_mem_result_valid_i,
+        input  logic [XIF_ID_W-1:0]      vlsu_mem_result_id_i,
+        input  logic [XIF_MEM_W-1:0]     vlsu_mem_result_rdata_i,
+        input  logic                     vlsu_mem_result_err_i,
+
+        // Result interface
+        output logic                     result_valid_o,
+        input  logic                     result_ready_i,
+        output logic [XIF_ID_W-1:0]      result_id_o,
+        output logic [31:0]              result_data_o,
+        output logic [4:0]               result_rd_o,
+        output logic                     result_we_o,
+        output logic                     result_exc_o,
+        output logic [5:0]               result_exccode_o,
+        output logic                     result_err_o,
+        output logic                     result_dbg_o,
 
         output logic                     pending_load_o,
         output logic                     pending_store_o,
@@ -288,12 +331,12 @@ module vproc_core import vproc_pkg::*; #(
 
     // Check if scalar source operands are valid
     logic source_xreg_valid;
-    assign source_xreg_valid = (!dec_data_d.rs1.xreg | xif_issue_if.issue_req.rs_valid[0]) & (!dec_data_d.rs2.xreg | xif_issue_if.issue_req.rs_valid[1]);
+    assign source_xreg_valid = (!dec_data_d.rs1.xreg | issue_rs_valid_i[0]) & (!dec_data_d.rs2.xreg | issue_rs_valid_i[1]);
 
     // Stall instruction offloading in case the instruction ID is already used
     // by another instruction which is not complete
     logic instr_valid, issue_id_used;
-    assign instr_valid = xif_issue_if.issue_valid & ~issue_id_used & source_xreg_valid;
+    assign instr_valid = issue_valid_i & ~issue_id_used & source_xreg_valid;
 
     op_unit instr_unit;
     op_mode instr_mode;
@@ -303,10 +346,10 @@ module vproc_core import vproc_pkg::*; #(
         .ALIGNED_UNITSTRIDE ( VLSU_FLAGS[VLSU_ALIGNED_UNITSTRIDE] ),
         .DONT_CARE_ZERO     ( DONT_CARE_ZERO                      )
     ) dec (
-        .instr_i            ( xif_issue_if.issue_req.instr        ),
+        .instr_i            ( issue_instr_i                       ),
         .instr_valid_i      ( instr_valid                         ),
-        .x_rs1_i            ( xif_issue_if.issue_req.rs[0]        ),
-        .x_rs2_i            ( xif_issue_if.issue_req.rs[1]        ),
+        .x_rs1_i            ( issue_rs1_i                         ),
+        .x_rs2_i            ( issue_rs2_i                         ),
         .vsew_i             ( vsew_q                              ),
         .lmul_i             ( lmul_q                              ),
         .vxrm_i             ( vxrm_q                              ),
@@ -323,7 +366,7 @@ module vproc_core import vproc_pkg::*; #(
         .rs2_o              ( dec_data_d.rs2                      ),
         .rd_o               ( dec_data_d.rd                       )
     );
-    assign dec_data_d.id         = xif_issue_if.issue_req.id;
+    assign dec_data_d.id         = issue_id_i;
     assign dec_data_d.vl_0       = vl_0_q;
     assign dec_data_d.unit       = instr_unit;
     assign dec_data_d.mode       = instr_mode;
@@ -335,14 +378,14 @@ module vproc_core import vproc_pkg::*; #(
     // vset[i]vl[i] instruction that will change the configuration in the next
     // cycle and any subsequent offloaded instruction must be validated w.r.t.
     // the new configuration.
-    assign xif_issue_if.issue_ready          = dec_ready & ~issue_id_used & source_xreg_valid;
+    assign issue_ready_o          = dec_ready & ~issue_id_used & source_xreg_valid;
 
-    assign xif_issue_if.issue_resp.accept    = dec_valid;
-    assign xif_issue_if.issue_resp.writeback = dec_valid & (((instr_unit == UNIT_ELEM) & instr_mode.elem.xreg) | (instr_unit == UNIT_CFG));
-    assign xif_issue_if.issue_resp.dualwrite = '0;
-    assign xif_issue_if.issue_resp.dualread  = '0;
-    assign xif_issue_if.issue_resp.loadstore = dec_valid & (instr_unit == UNIT_LSU);
-    assign xif_issue_if.issue_resp.exc       = dec_valid & (instr_unit == UNIT_LSU);
+    assign issue_accept_o    = dec_valid;
+    assign issue_writeback_o = dec_valid & (((instr_unit == UNIT_ELEM) & instr_mode.elem.xreg) | (instr_unit == UNIT_CFG));
+    assign issue_dualwrite_o = '0;
+    assign issue_dualread_o  = '0;
+    assign issue_loadstore_o = dec_valid & (instr_unit == UNIT_LSU);
+    assign issue_exc_o       = dec_valid & (instr_unit == UNIT_LSU);
 
 
     ///////////////////////////////////////////////////////////////////////////
@@ -357,7 +400,7 @@ module vproc_core import vproc_pkg::*; #(
     // or killed, depending on the corresponding bit in the commit transaction.
     // The instruction remains in that state until it is complete.  Note that
     // an instruction may be incomplete despite having been retired (by
-    // providing a result to the host CPU via the XIF result interface).
+    // providing a result to the host CPU via the result interface).
     // Hence, the host CPU might attempt to reuse the ID of an incomplete
     // instruction.  To avoid this, the decoder stalls in case the instruction
     // ID of a new instruction is still valid.
@@ -377,7 +420,7 @@ module vproc_core import vproc_pkg::*; #(
         instr_empty_res_q <= instr_empty_res_d;
     end
 
-    assign issue_id_used = instr_state_q[xif_issue_if.issue_req.id] != INSTR_INVALID;
+    assign issue_id_used = instr_state_q[issue_id_i] != INSTR_INVALID;
 
     // Instruction complete signal for each pipeline
     logic [PIPE_CNT-1:0]               instr_complete_valid;
@@ -402,8 +445,7 @@ module vproc_core import vproc_pkg::*; #(
 
     // XIF instruction successfully offloaded
     logic instr_offload;
-    assign instr_offload = xif_issue_if.issue_valid & xif_issue_if.issue_ready &
-                           xif_issue_if.issue_resp.accept;
+    assign instr_offload = issue_valid_i & issue_ready_o & issue_accept_o;
 
     always_comb begin
         instr_state_d      = instr_state_q;
@@ -412,7 +454,7 @@ module vproc_core import vproc_pkg::*; #(
         result_csr_id      = dec_data_q.id;
         result_csr_addr    = dec_data_q.rd.addr;
         result_empty_valid = 1'b0;
-        result_empty_id    = xif_commit_if.commit.id;
+        result_empty_id    = commit_id_i;
         dec_clear          = 1'b0;
 
         if (instr_offload) begin
@@ -420,39 +462,39 @@ module vproc_core import vproc_pkg::*; #(
             // empty result or not. This must be done for accepted as well as
             // rejected instructions, since the main core will commit all of
             // them and rejected instructions must not produce a result.
-            instr_state_d    [xif_issue_if.issue_req.id] = INSTR_SPECULATIVE;
-            instr_empty_res_d[xif_issue_if.issue_req.id] = ~xif_issue_if.issue_resp.writeback & ~xif_issue_if.issue_resp.loadstore;
+            instr_state_d    [issue_id_i] = INSTR_SPECULATIVE;
+            instr_empty_res_d[issue_id_i] = ~issue_writeback_o & ~issue_loadstore_o;
         end
         // Only instructions that have already been offloaded or are being offloaded right now
         // can be committed.  Commit transactions for invalid IDs are ignored.
-        if (xif_commit_if.commit_valid & (
-            (instr_offload & (xif_issue_if.issue_req.id == xif_commit_if.commit.id)) |
-            (instr_state_q[xif_commit_if.commit.id] != INSTR_INVALID)
+        if (commit_valid_i & (
+            (instr_offload & (issue_id_i == commit_id_i)) |
+            (instr_state_q[commit_id_i] != INSTR_INVALID)
         )) begin
             // Generate an empty result for all instructions except those that
             // writeback to the main core and for vector loads and stores
-            if (~xif_commit_if.commit.commit_kill) begin
-                if (dec_valid & (xif_issue_if.issue_req.id == xif_commit_if.commit.id)) begin
-                    result_empty_valid = ~xif_issue_if.issue_resp.writeback & ~xif_issue_if.issue_resp.loadstore;
+            if (~commit_kill_i) begin
+                if (dec_valid & (issue_id_i == commit_id_i)) begin
+                    result_empty_valid = ~issue_writeback_o & ~issue_loadstore_o;
                 end else begin
-                    result_empty_valid = instr_empty_res_q[xif_commit_if.commit.id];
+                    result_empty_valid = instr_empty_res_q[commit_id_i];
                 end
             end
 
-            if (dec_buf_valid_q & (dec_data_q.unit == UNIT_CFG) & (dec_data_q.id == xif_commit_if.commit.id)) begin
+            if (dec_buf_valid_q & (dec_data_q.unit == UNIT_CFG) & (dec_data_q.id == commit_id_i)) begin
                 // Configuration instructions are not enqueued.  The instruction
                 // is retired and the result returned as soon as it is
                 // committed.
-                result_csr_valid = ~xif_commit_if.commit.commit_kill;
-                if (result_csr_ready | xif_commit_if.commit.commit_kill) begin
+                result_csr_valid = ~commit_kill_i;
+                if (result_csr_ready | commit_kill_i) begin
                     dec_clear                    = 1'b1;
                     instr_state_d[dec_data_q.id] = INSTR_INVALID;
                 end else begin
-                    instr_state_d[xif_commit_if.commit.id] = xif_commit_if.commit.commit_kill ?
+                    instr_state_d[commit_id_i] = commit_kill_i ?
                                                              INSTR_KILLED : INSTR_COMMITTED;
                 end
             end else begin
-                instr_state_d[xif_commit_if.commit.id] = xif_commit_if.commit.commit_kill ?
+                instr_state_d[commit_id_i] = commit_kill_i ?
                                                          INSTR_KILLED : INSTR_COMMITTED;
             end
         end
@@ -936,16 +978,27 @@ module vproc_core import vproc_pkg::*; #(
             end
 
             // LSU-related signals
-            vproc_xif #(
-                .X_ID_WIDTH  ( XIF_ID_W  ),
-                .X_MEM_WIDTH ( XIF_MEM_W )
-            ) pipe_xif ();
             logic                pending_load, pending_store;
             logic                trans_complete_valid;
             logic                trans_complete_ready;
             logic [XIF_ID_W-1:0] trans_complete_id;
             logic                trans_complete_exc;
             logic [5:0]          trans_complete_exccode;
+            logic                pipe_vlsu_mem_valid;
+            logic                pipe_vlsu_mem_ready;
+            logic [XIF_ID_W-1:0] pipe_vlsu_mem_id;
+            logic [31:0]         pipe_vlsu_mem_addr;
+            logic                pipe_vlsu_mem_we;
+            logic [XIF_MEM_W/8-1:0] pipe_vlsu_mem_be;
+            logic [XIF_MEM_W-1:0]   pipe_vlsu_mem_wdata;
+            logic                pipe_vlsu_mem_last;
+            logic                pipe_vlsu_mem_spec;
+            logic                pipe_vlsu_mem_resp_exc;
+            logic [5:0]          pipe_vlsu_mem_resp_exccode;
+            logic                pipe_vlsu_mem_result_valid;
+            logic [XIF_ID_W-1:0] pipe_vlsu_mem_result_id;
+            logic [XIF_MEM_W-1:0] pipe_vlsu_mem_result_rdata;
+            logic                pipe_vlsu_mem_result_err;
 
             // ELEM-related signals (for XREG writeback)
             logic                xreg_valid;
@@ -1006,8 +1059,21 @@ module vproc_core import vproc_pkg::*; #(
                 .vreg_wr_clr_cnt_o        ( pipe_vreg_wr_clr_cnt[i]    ),
                 .pending_load_o           ( pending_load               ),
                 .pending_store_o          ( pending_store              ),
-                .xif_mem_if               ( pipe_xif                   ),
-                .xif_memres_if            ( pipe_xif                   ),
+                .vlsu_mem_valid_o         ( pipe_vlsu_mem_valid        ),
+                .vlsu_mem_ready_i         ( pipe_vlsu_mem_ready        ),
+                .vlsu_mem_id_o            ( pipe_vlsu_mem_id           ),
+                .vlsu_mem_addr_o          ( pipe_vlsu_mem_addr         ),
+                .vlsu_mem_we_o            ( pipe_vlsu_mem_we           ),
+                .vlsu_mem_be_o            ( pipe_vlsu_mem_be           ),
+                .vlsu_mem_wdata_o         ( pipe_vlsu_mem_wdata        ),
+                .vlsu_mem_last_o          ( pipe_vlsu_mem_last         ),
+                .vlsu_mem_spec_o          ( pipe_vlsu_mem_spec         ),
+                .vlsu_mem_resp_exc_i      ( pipe_vlsu_mem_resp_exc     ),
+                .vlsu_mem_resp_exccode_i  ( pipe_vlsu_mem_resp_exccode ),
+                .vlsu_mem_result_valid_i  ( pipe_vlsu_mem_result_valid ),
+                .vlsu_mem_result_id_i     ( pipe_vlsu_mem_result_id    ),
+                .vlsu_mem_result_rdata_i  ( pipe_vlsu_mem_result_rdata ),
+                .vlsu_mem_result_err_i    ( pipe_vlsu_mem_result_err   ),
                 .trans_complete_valid_o   ( trans_complete_valid       ),
                 .trans_complete_ready_i   ( trans_complete_ready       ),
                 .trans_complete_id_o      ( trans_complete_id          ),
@@ -1022,24 +1088,21 @@ module vproc_core import vproc_pkg::*; #(
             if (PIPE_UNITS[i][UNIT_LSU]) begin
                 assign pending_load_lsu           = pending_load;
                 assign pending_store_lsu          = pending_store;
-                assign xif_mem_if.mem_valid       = pipe_xif.mem_valid;
-                assign pipe_xif.mem_ready         = xif_mem_if.mem_ready;
-                assign xif_mem_if.mem_req.id      = pipe_xif.mem_req.id;
-                assign xif_mem_if.mem_req.addr    = pipe_xif.mem_req.addr;
-                assign xif_mem_if.mem_req.mode    = pipe_xif.mem_req.mode;
-                assign xif_mem_if.mem_req.we      = pipe_xif.mem_req.we;
-                assign xif_mem_if.mem_req.be      = pipe_xif.mem_req.be;
-                assign xif_mem_if.mem_req.wdata   = pipe_xif.mem_req.wdata;
-                assign xif_mem_if.mem_req.last    = pipe_xif.mem_req.last;
-                assign xif_mem_if.mem_req.spec    = pipe_xif.mem_req.spec;
-                assign pipe_xif.mem_resp.exc      = xif_mem_if.mem_resp.exc;
-                assign pipe_xif.mem_resp.exccode  = xif_mem_if.mem_resp.exccode;
-                assign pipe_xif.mem_resp.dbg      = xif_mem_if.mem_resp.dbg;
-                assign pipe_xif.mem_result_valid  = xif_memres_if.mem_result_valid;
-                assign pipe_xif.mem_result.id     = xif_memres_if.mem_result.id;
-                assign pipe_xif.mem_result.rdata  = xif_memres_if.mem_result.rdata;
-                assign pipe_xif.mem_result.err    = xif_memres_if.mem_result.err;
-                assign pipe_xif.mem_result.dbg    = xif_memres_if.mem_result.dbg;
+                assign vlsu_mem_valid_o           = pipe_vlsu_mem_valid;
+                assign pipe_vlsu_mem_ready        = vlsu_mem_ready_i;
+                assign vlsu_mem_id_o              = pipe_vlsu_mem_id;
+                assign vlsu_mem_addr_o            = pipe_vlsu_mem_addr;
+                assign vlsu_mem_we_o              = pipe_vlsu_mem_we;
+                assign vlsu_mem_be_o              = pipe_vlsu_mem_be;
+                assign vlsu_mem_wdata_o           = pipe_vlsu_mem_wdata;
+                assign vlsu_mem_last_o            = pipe_vlsu_mem_last;
+                assign vlsu_mem_spec_o            = pipe_vlsu_mem_spec;
+                assign pipe_vlsu_mem_resp_exc     = vlsu_mem_resp_exc_i;
+                assign pipe_vlsu_mem_resp_exccode = vlsu_mem_resp_exccode_i;
+                assign pipe_vlsu_mem_result_valid = vlsu_mem_result_valid_i;
+                assign pipe_vlsu_mem_result_id    = vlsu_mem_result_id_i;
+                assign pipe_vlsu_mem_result_rdata = vlsu_mem_result_rdata_i;
+                assign pipe_vlsu_mem_result_err   = vlsu_mem_result_err_i;
                 assign lsu_trans_complete_valid   = trans_complete_valid;
                 assign trans_complete_ready       = lsu_trans_complete_ready;
                 assign lsu_trans_complete_id      = trans_complete_id;
@@ -1113,7 +1176,16 @@ module vproc_core import vproc_pkg::*; #(
         .result_csr_delayed_i      ( result_csr_delayed         ),
         .result_csr_data_i         ( result_csr_data            ),
         .result_csr_data_delayed_i ( csr_vl_o                   ),
-        .xif_result_if             ( xif_result_if              )
+        .result_valid_o            ( result_valid_o             ),
+        .result_ready_i            ( result_ready_i             ),
+        .result_id_o               ( result_id_o                ),
+        .result_data_o             ( result_data_o              ),
+        .result_rd_o               ( result_rd_o                ),
+        .result_we_o               ( result_we_o                ),
+        .result_exc_o              ( result_exc_o               ),
+        .result_exccode_o          ( result_exccode_o           ),
+        .result_err_o              ( result_err_o               ),
+        .result_dbg_o              ( result_dbg_o               )
     );
 
 

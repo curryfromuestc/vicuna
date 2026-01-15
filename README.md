@@ -14,13 +14,10 @@ vector integer reduction, vector mask, and vector permutation instructions.
 [^1]: Currently, the vector integer divide instructions (i.e., `vdiv`, `vdivu`,
 `vrem`, and `vremu`) are still missing.
 
-Vicuna is a coprocessor and thus requires a main processor to function.  It
-uses the OpenHW Group's [CORE-V eXtension Interface
-](https://docs.openhwgroup.org/projects/openhw-group-core-v-xif/) as interface
-to the main core.  Currently, a modified version of the [Ibex core
-](https://github.com/lowRISC/ibex) or the [CV32E40X core
-](https://github.com/openhwgroup/cv32e40x) serves as the main core.  Support
-for further RISC-V CPUs is under development.
+Vicuna is a coprocessor and thus requires a main processor to function. It
+directly couples to the main core using explicit issue/commit/result signals.
+Currently, a modified version of the [Ibex core](https://github.com/lowRISC/ibex)
+serves as the main core. Support for further RISC-V CPUs is under development.
 
 Vicuna is extensively configurable.  For instance, the width of the vector
 registers, the number and layout of its execution pipelines and the width of
@@ -111,6 +108,3 @@ The Ibex core (included in this repository as a submodule) is licensed under
 the Apache License, see [the Ibex repository](https://github.com/lowRISC/ibex)
 for details.
 
-The CV32E40X core (included in this repository as a submodule) is licensed
-under the Solderpad Hardware License, see
-[the CV32E40X repository](https://github.com/openhwgroup/cv32e40x) for details.

@@ -60,6 +60,7 @@ verilator-version-check:
 	fi
 
 verilator: verilator-version-check $(PROJ_DIR)/obj_dir/Vvproc_top.mk
+	cd $(PROJ_DIR)/obj_dir && echo "include $(SIM_DIR)/verilated_pch_fix.mk" >> Vvproc_top.mk; \
 	make -C $(PROJ_DIR)/obj_dir -f Vvproc_top.mk Vvproc_top;                  \
 	$(PROJ_DIR)/obj_dir/Vvproc_top $(abspath $(PROG_PATHS)) $(MEM_W)          \
 	    $(MEM_SZ) $(MEM_LATENCY) $$(($(VREG_W) * 2)) $(abspath $(TRACE_FILE)) \
@@ -94,24 +95,21 @@ $(PROJ_DIR)/obj_dir/Vvproc_top.mk: verilator-version-check $(VPROC_CONFIG_PKG)
 	    inc="$$inc -I$(CORE_DIR)/vendor/lowrisc_ip/ip/prim_generic/rtl/";     \
 	    src="ibex_pkg.sv prim_pkg.sv prim_assert.sv prim_ram_1p_pkg.sv";      \
 	    src="$$src ibex_register_file_ff.sv";                                 \
-	elif echo "$(CORE_DIR)" | grep -q "cv32e40x"; then                        \
-	    core="-DMAIN_CORE_CV32E40X";                                          \
-	    inc="-I$(CORE_DIR)/rtl/ -I$(CORE_DIR)/rtl/include/";                  \
-	    inc="$$inc -I$(CORE_DIR)/bhv/";                                       \
-	    src="cv32e40x_pkg.sv if_xif.sv if_c_obi.sv";                          \
-	    src="$$src cv32e40x_sim_clock_gate.sv";                               \
+	else                                                                      \
+	    echo "ERROR: Only Ibex is supported as main core.";                   \
+	    exit 1;                                                               \
 	fi;                                                                       \
 	verilator --unroll-count 1024 -Wno-WIDTH -Wno-PINMISSING -Wno-UNOPTFLAT   \
 	    -Wno-UNSIGNED -Wno-IMPLICIT -Wno-LITENDIAN -Wno-CASEINCOMPLETE        \
 	    -Wno-SYMRSVDWORD -Wno-BLKANDNBLK -Wno-BLKSEQ -Wno-SYNCASYNCNET        \
-	    -Wno-COMBDLY                                                          \
+	    -Wno-COMBDLY -Wno-DEPRECATED                                          \
 	    -I$(SIM_DIR)/../rtl/ -I$(SIM_DIR)/../sva/ $$inc $$core                \
 	    -GMEM_W=$(MEM_W) -GVMEM_W=$(VMEM_W)                                   \
 	    -GICACHE_SZ=$(ICACHE_SZ) -GICACHE_LINE_W=$(ICACHE_LINE_W)             \
 	    -GDCACHE_SZ=$(DCACHE_SZ) -GDCACHE_LINE_W=$(DCACHE_LINE_W)             \
-	    --cc $$src vproc_pkg.sv $(VPROC_CONFIG_PKG) vproc_top.sv vproc_xif.sv \
+	    --cc $$src vproc_pkg.sv $(VPROC_CONFIG_PKG) vproc_top.sv              \
 	    vproc_vregpack.sv vproc_vregunpack.sv --top-module vproc_top          \
-	    --clk clk_i $$options $$cflags --exe verilator_main.cpp
+	    $$options $$cflags --exe verilator_main.cpp
 
 vivado: $(VPROC_CONFIG_PKG)
 	cd $(PROJ_DIR) && vivado -mode batch -source $(VIVADO_TCL)                \

@@ -54,10 +54,9 @@ Run the simple addition test with a single-element width of 8:
 $ make alu/vadd_8
 ```
 
-Run the ELEM tests using [CV32E40X](https://github.com/openhwgroup/cv32e40x)
-as the main core instead of Ibex:
+Run the ELEM tests (Ibex is the only supported main core):
 ```
-$ make elem CORE=cv32e40x
+$ make elem
 ```
 
 Run the LSU tests using the `xsim` simulator (part of the Xilinx Vivado suite):

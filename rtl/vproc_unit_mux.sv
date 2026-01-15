@@ -51,8 +51,21 @@ module vproc_unit_mux import vproc_pkg::*; #(
 
         input  instr_state [XIF_ID_CNT         -1:0] instr_state_i,
 
-        vproc_xif.coproc_mem                         xif_mem_if,
-        vproc_xif.coproc_mem_result                  xif_memres_if,
+        output logic                                 vlsu_mem_valid_o,
+        input  logic                                 vlsu_mem_ready_i,
+        output logic    [XIF_ID_W              -1:0] vlsu_mem_id_o,
+        output logic    [31:0]                       vlsu_mem_addr_o,
+        output logic                                 vlsu_mem_we_o,
+        output logic    [MAX_OP_W/8           -1:0] vlsu_mem_be_o,
+        output logic    [MAX_OP_W             -1:0] vlsu_mem_wdata_o,
+        output logic                                 vlsu_mem_last_o,
+        output logic                                 vlsu_mem_spec_o,
+        input  logic                                 vlsu_mem_resp_exc_i,
+        input  logic    [5:0]                        vlsu_mem_resp_exccode_i,
+        input  logic                                 vlsu_mem_result_valid_i,
+        input  logic    [XIF_ID_W              -1:0] vlsu_mem_result_id_i,
+        input  logic    [MAX_OP_W             -1:0] vlsu_mem_result_rdata_i,
+        input  logic                                 vlsu_mem_result_err_i,
 
         output logic                                 trans_complete_valid_o,
         input  logic                                 trans_complete_ready_i,
@@ -101,10 +114,6 @@ module vproc_unit_mux import vproc_pkg::*; #(
         for (genvar i = 0; i < UNIT_CNT; i++) begin
             if (UNITS[i]) begin
                 // LSU-related signals
-                vproc_xif #(
-                    .X_ID_WIDTH  ( XIF_ID_W ),
-                    .X_MEM_WIDTH ( MAX_OP_W )
-                ) unit_xif ();
                 logic                pending_load;
                 logic                pending_store;
                 logic                trans_complete_valid;
@@ -112,6 +121,21 @@ module vproc_unit_mux import vproc_pkg::*; #(
                 logic [XIF_ID_W-1:0] trans_complete_id;
                 logic                trans_complete_exc;
                 logic [5:0]          trans_complete_exccode;
+                logic                unit_vlsu_mem_valid;
+                logic                unit_vlsu_mem_ready;
+                logic [XIF_ID_W-1:0] unit_vlsu_mem_id;
+                logic [31:0]         unit_vlsu_mem_addr;
+                logic                unit_vlsu_mem_we;
+                logic [MAX_OP_W/8-1:0] unit_vlsu_mem_be;
+                logic [MAX_OP_W-1:0]   unit_vlsu_mem_wdata;
+                logic                unit_vlsu_mem_last;
+                logic                unit_vlsu_mem_spec;
+                logic                unit_vlsu_mem_resp_exc;
+                logic [5:0]          unit_vlsu_mem_resp_exccode;
+                logic                unit_vlsu_mem_result_valid;
+                logic [XIF_ID_W-1:0] unit_vlsu_mem_result_id;
+                logic [MAX_OP_W-1:0] unit_vlsu_mem_result_rdata;
+                logic                unit_vlsu_mem_result_err;
 
                 // ELEM-related signals (for XREG writeback)
                 logic                xreg_valid;
@@ -161,8 +185,21 @@ module vproc_unit_mux import vproc_pkg::*; #(
                     .pending_store_o           ( pending_store              ),
                     .vreg_pend_rd_i            ( vreg_pend_rd_i             ),
                     .instr_state_i             ( instr_state_i              ),
-                    .xif_mem_if                ( unit_xif                   ),
-                    .xif_memres_if             ( unit_xif                   ),
+                    .vlsu_mem_valid_o          ( unit_vlsu_mem_valid         ),
+                    .vlsu_mem_ready_i          ( unit_vlsu_mem_ready         ),
+                    .vlsu_mem_id_o             ( unit_vlsu_mem_id            ),
+                    .vlsu_mem_addr_o           ( unit_vlsu_mem_addr          ),
+                    .vlsu_mem_we_o             ( unit_vlsu_mem_we            ),
+                    .vlsu_mem_be_o             ( unit_vlsu_mem_be            ),
+                    .vlsu_mem_wdata_o          ( unit_vlsu_mem_wdata         ),
+                    .vlsu_mem_last_o           ( unit_vlsu_mem_last          ),
+                    .vlsu_mem_spec_o           ( unit_vlsu_mem_spec          ),
+                    .vlsu_mem_resp_exc_i       ( unit_vlsu_mem_resp_exc      ),
+                    .vlsu_mem_resp_exccode_i   ( unit_vlsu_mem_resp_exccode  ),
+                    .vlsu_mem_result_valid_i   ( unit_vlsu_mem_result_valid  ),
+                    .vlsu_mem_result_id_i      ( unit_vlsu_mem_result_id     ),
+                    .vlsu_mem_result_rdata_i   ( unit_vlsu_mem_result_rdata  ),
+                    .vlsu_mem_result_err_i     ( unit_vlsu_mem_result_err    ),
                     .trans_complete_valid_o    ( trans_complete_valid       ),
                     .trans_complete_ready_i    ( trans_complete_ready       ),
                     .trans_complete_id_o       ( trans_complete_id          ),
@@ -178,24 +215,21 @@ module vproc_unit_mux import vproc_pkg::*; #(
                 if (op_unit'(i) == UNIT_LSU) begin
                     assign pending_load_o            = pending_load;
                     assign pending_store_o           = pending_store;
-                    assign xif_mem_if.mem_valid      = unit_xif.mem_valid;
-                    assign unit_xif.mem_ready        = xif_mem_if.mem_ready;
-                    assign xif_mem_if.mem_req.id     = unit_xif.mem_req.id;
-                    assign xif_mem_if.mem_req.addr   = unit_xif.mem_req.addr;
-                    assign xif_mem_if.mem_req.mode   = unit_xif.mem_req.mode;
-                    assign xif_mem_if.mem_req.we     = unit_xif.mem_req.we;
-                    assign xif_mem_if.mem_req.be     = unit_xif.mem_req.be;
-                    assign xif_mem_if.mem_req.wdata  = unit_xif.mem_req.wdata;
-                    assign xif_mem_if.mem_req.last   = unit_xif.mem_req.last;
-                    assign xif_mem_if.mem_req.spec   = unit_xif.mem_req.spec;
-                    assign unit_xif.mem_resp.exc     = xif_mem_if.mem_resp.exc;
-                    assign unit_xif.mem_resp.exccode = xif_mem_if.mem_resp.exccode;
-                    assign unit_xif.mem_resp.dbg     = xif_mem_if.mem_resp.dbg;
-                    assign unit_xif.mem_result_valid = xif_memres_if.mem_result_valid;
-                    assign unit_xif.mem_result.id    = xif_memres_if.mem_result.id;
-                    assign unit_xif.mem_result.rdata = xif_memres_if.mem_result.rdata;
-                    assign unit_xif.mem_result.err   = xif_memres_if.mem_result.err;
-                    assign unit_xif.mem_result.dbg   = xif_memres_if.mem_result.dbg;
+                    assign vlsu_mem_valid_o          = unit_vlsu_mem_valid;
+                    assign unit_vlsu_mem_ready       = vlsu_mem_ready_i;
+                    assign vlsu_mem_id_o             = unit_vlsu_mem_id;
+                    assign vlsu_mem_addr_o           = unit_vlsu_mem_addr;
+                    assign vlsu_mem_we_o             = unit_vlsu_mem_we;
+                    assign vlsu_mem_be_o             = unit_vlsu_mem_be;
+                    assign vlsu_mem_wdata_o          = unit_vlsu_mem_wdata;
+                    assign vlsu_mem_last_o           = unit_vlsu_mem_last;
+                    assign vlsu_mem_spec_o           = unit_vlsu_mem_spec;
+                    assign unit_vlsu_mem_resp_exc    = vlsu_mem_resp_exc_i;
+                    assign unit_vlsu_mem_resp_exccode = vlsu_mem_resp_exccode_i;
+                    assign unit_vlsu_mem_result_valid = vlsu_mem_result_valid_i;
+                    assign unit_vlsu_mem_result_id   = vlsu_mem_result_id_i;
+                    assign unit_vlsu_mem_result_rdata = vlsu_mem_result_rdata_i;
+                    assign unit_vlsu_mem_result_err  = vlsu_mem_result_err_i;
                     assign trans_complete_valid_o    = trans_complete_valid;
                     assign trans_complete_ready      = trans_complete_ready_i;
                     assign trans_complete_id_o       = trans_complete_id;

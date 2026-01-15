@@ -26,11 +26,51 @@ Instantiate the ``vproc_core`` module using the following instantiation template
        .clk_i              (                    ),
        .rst_ni             (                    ),
 
-       .xif_issue_if       (                    ),
-       .xif_commit_if      (                    ),
-       .xif_mem_if         (                    ),
-       .xif_memres_if      (                    ),
-       .xif_result_if      (                    ),
+       .issue_valid_i      (                    ),
+       .issue_ready_o      (                    ),
+       .issue_instr_i      (                    ),
+       .issue_mode_i       (                    ),
+       .issue_id_i         (                    ),
+       .issue_rs1_i        (                    ),
+       .issue_rs2_i        (                    ),
+       .issue_rs_valid_i   (                    ),
+       .issue_accept_o     (                    ),
+       .issue_writeback_o  (                    ),
+       .issue_dualwrite_o  (                    ),
+       .issue_dualread_o   (                    ),
+       .issue_loadstore_o  (                    ),
+       .issue_exc_o        (                    ),
+
+       .commit_valid_i     (                    ),
+       .commit_id_i        (                    ),
+       .commit_kill_i      (                    ),
+
+       .vlsu_mem_valid_o   (                    ),
+       .vlsu_mem_ready_i   (                    ),
+       .vlsu_mem_id_o      (                    ),
+       .vlsu_mem_addr_o    (                    ),
+       .vlsu_mem_we_o      (                    ),
+       .vlsu_mem_be_o      (                    ),
+       .vlsu_mem_wdata_o   (                    ),
+       .vlsu_mem_last_o    (                    ),
+       .vlsu_mem_spec_o    (                    ),
+       .vlsu_mem_resp_exc_i     (                    ),
+       .vlsu_mem_resp_exccode_i (                    ),
+       .vlsu_mem_result_valid_i (                    ),
+       .vlsu_mem_result_id_i    (                    ),
+       .vlsu_mem_result_rdata_i (                    ),
+       .vlsu_mem_result_err_i   (                    ),
+
+       .result_valid_o     (                    ),
+       .result_ready_i     (                    ),
+       .result_id_o        (                    ),
+       .result_data_o      (                    ),
+       .result_rd_o        (                    ),
+       .result_we_o        (                    ),
+       .result_exc_o       (                    ),
+       .result_exccode_o   (                    ),
+       .result_err_o       (                    ),
+       .result_dbg_o       (                    ),
 
        .pending_load_o     (                    ),
        .pending_store_o    (                    ),
@@ -57,15 +97,15 @@ Instantiate the ``vproc_core`` module using the following instantiation template
 Parameters that should be set when instantiating the ``vproc_core`` module
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Mandatory parameters related to XIF interface
+Mandatory parameters related to the direct coupling interface
 (must be specified, default values cause compilation errors):
 
 +-------------------+--------------------------------+--------------------------------------------+
 | Name              | Type                           | Description                                |
 +===================+================================+============================================+
-|``XIF_ID_W``       |``int unsigned``                | Width of XIF instruction IDs (bits)        |
+|``XIF_ID_W``       |``int unsigned``                | Width of instruction IDs (bits)            |
 +-------------------+--------------------------------+--------------------------------------------+
-|``XIF_MEM_W``      |``int unsigned``                | Width of XIF memory interface (bits)       |
+|``XIF_MEM_W``      |``int unsigned``                | Width of vector memory interface (bits)    |
 +-------------------+--------------------------------+--------------------------------------------+
 
 Don't care policy and reset properties
@@ -196,15 +236,13 @@ Ports
 +----------------------+-------+---------+--------------------------------------------------------+
 |``rst_ni``            | 1     | input   | Active low reset (see parameter ``ASYNC_RESET``)       |
 +----------------------+-------+---------+--------------------------------------------------------+
-|``xif_issue_if``      | `XIF issue interface`_                                                   |
+|``issue_*``           | mixed | in/out | Issue interface signals (see `Issue interface`_)        |
 +----------------------+-------+---------+--------------------------------------------------------+
-|``xif_commit_if``     | `XIF commit interface`_                                                  |
+|``commit_*``          | mixed | input  | Commit interface signals (see `Commit interface`_)       |
 +----------------------+-------+---------+--------------------------------------------------------+
-|``xif_mem_if``        | `XIF memory request/response interface`_                                 |
+|``vlsu_mem_*``        | mixed | in/out | VLSU memory interface signals (see `VLSU memory interface`_) |
 +----------------------+-------+---------+--------------------------------------------------------+
-|``xif_memres_if``     | `XIF memory result interface`_                                           |
-+----------------------+-------+---------+--------------------------------------------------------+
-|``xif_result_if``     | `XIF result interface`_                                                  |
+|``result_*``          | mixed | in/out | Result interface signals (see `Result interface`_)       |
 +----------------------+-------+---------+--------------------------------------------------------+
 |``pending_load_o``    | 1     | output  | Indicates that there is a pending vector load          |
 +----------------------+-------+---------+--------------------------------------------------------+
@@ -237,36 +275,42 @@ Ports
 |``pend_vreg_wr_map_o``| 32    | output  | *Debug* Map of pending vector register writes          |
 +----------------------+-------+---------+--------------------------------------------------------+
 
-.. _XIF issue interface: https://docs.openhwgroup.org/projects/openhw-group-core-v-xif/en/latest/x_ext.html#issue-interface
-.. _XIF commit interface: https://docs.openhwgroup.org/projects/openhw-group-core-v-xif/en/latest/x_ext.html#commit-interface
-.. _XIF memory request/response interface: https://docs.openhwgroup.org/projects/openhw-group-core-v-xif/en/latest/x_ext.html#memory-request-response-interface
-.. _XIF memory result interface: https://docs.openhwgroup.org/projects/openhw-group-core-v-xif/en/latest/x_ext.html#memory-result-interface
-.. _XIF result interface: https://docs.openhwgroup.org/projects/openhw-group-core-v-xif/en/latest/x_ext.html#result-interface
+.. _Issue interface:
+
+Issue interface
+"""""""""""""""
+Direct coupling issue/accept handshake with the main core.
+
+.. _Commit interface:
+
+Commit interface
+""""""""""""""""
+Commit/kill signaling for issued instructions.
+
+.. _VLSU memory interface:
+
+VLSU memory interface
+"""""""""""""""""""""
+Vector load/store memory request/response signaling.
+
+.. _Result interface:
+
+Result interface
+""""""""""""""""
+Result writeback and exception reporting.
 
 The ``clk_i`` and ``rst_ni`` ports are the clock and active-low reset inputs, respectively.
 The reset may be either synchronous (the default) or asynchronous.
 When using an asynchronous reset the parameter ``ASYNC_RESET`` must be set to ``1'b1``.
 
-Vicuna uses the `OpenHW Group's eXtension interface (CORE-V-XIF)
-<https://docs.openhwgroup.org/projects/openhw-group-core-v-xif/en/latest/x_ext.html>`__
-as interface to a main core, as well as to the memory system.
-The ``xif_*`` ports correspond to `the individual interfaces of the CORE-V-XIF
-<https://docs.openhwgroup.org/projects/openhw-group-core-v-xif/en/latest/x_ext.html#interfaces>`__.
-These are implemented as ports of a SystemVerilog interface
-(see Sect. 25 of `IEEE Std 1800-2017 <https://standards.ieee.org/ieee/1800/6700/>`__)
-defined in ``vproc_xif.sv``.
+Vicuna directly couples to the main core using explicit issue/commit/result
+signals and a dedicated VLSU memory interface.
 
-The CORE-V-XIF allows to route a coprocessor's memory requests through the main core,
-which performs the actual requests on behalf of the coprocessor.
-That way memory protection rules, such as PMA checks,
-that are typically handled within the LSU of the main core,
-can be enforced for memory requests originating from a coprocessor.
-However, connecting Vicuna's memory interface to the main core is optional.
-Instead, a memory arbiter could directly read Vicuna's memory requests
-from the ports of Vicuna's CORE-V-XIF memory interface
-and provide memory results via the corresponding ports, thus bypassing the main core.
+The VLSU memory interface exposes Vicuna's memory requests directly.
+If these ports are connected to a shared arbiter, the arbiter must enforce the
+same ordering rules as for main-core accesses.
 
-If Vicuna's  ports are directly hooked up to a memory arbiter,
+If Vicuna's ports are directly hooked up to a memory arbiter,
 than that arbiter must hold back memory requests by the main core
 while there are pending vector loads and stores,
 in order to ensure data consistency.
@@ -285,9 +329,9 @@ Data requests of the main core must be paused according to the following table:
 |                  |                   | held back                                                |
 +------------------+-------------------+----------------------------------------------------------+
 
-If Vicuna's memory interface is connected to the main core,
-then the CORE-V-XIF protocol ensures data consistency
-and ``pending_load_o`` and ``pending_store_o`` should be left unconnected.
+If Vicuna's memory interface is connected through a shared arbiter,
+``pending_load_o`` and ``pending_store_o`` can be used to throttle scalar data
+requests as shown above.
 
 The ``csr_*`` ports are a deprecated way of accessing the seven vector CSRs,
 as defined in the `RISC-V V extension specification <https://github.com/riscv/riscv-v-spec>`__.
@@ -300,8 +344,7 @@ The ``csr_*_set_i`` ports are used as active-high write enable signals,
 which move the data supplied on the associated ``csr_*_i`` port into the corresponding CSR.
 
 The ``csr_*`` ports deprecated and will be removed in the future.
-The vector CSRs should be accessed via the CORE-V-XIF using RISC-V's regular CSR instructions
-(the main core should attempt to offload CSR instruction for CSRs that it does not recognize).
+The vector CSRs should be accessed via the main core using regular CSR instructions.
 Designs should leave the ``csr_*_o`` ports unconnected and drive the ``csr_*_i`` ports with ``'0``.
 
 The ``pend_vreg_wr_map_o`` output port is used for debug purposes
@@ -348,7 +391,7 @@ Parameters
 +=================+================+================+=============================================+
 |``MEM_W``        |``int unsigned``|``32``          | Memory bus width (bits)                     |
 +-----------------+----------------+----------------+---------------------------------------------+
-|``VMEM_W``       |``int unsigned``|``32``          | Vector (XIF) memory interface width (bits)  |
+|``VMEM_W``       |``int unsigned``|``32``          | Vector memory interface width (bits)        |
 +-----------------+----------------+----------------+---------------------------------------------+
 |``VREG_TYPE``    |``vreg_type``   |``VREG_GENERIC``| Vector register file type (defined in       |
 |                 |                |                | ``vproc_pkg``, see :ref:`the parameters of  |

@@ -23,12 +23,8 @@ make RAM_FILE=test.vmem BOARD=nexysvideo
 ```
 
 The default main core used for the demo design is
-[Ibex](https://github.com/lowRISC/ibex).  This can be changed by setting the
-environment variable `CORE`.  For instance, use following command to use
-[CV32E40X](https://github.com/openhwgroup/cv32e40x) instead:
-```
-make RAM_FILE=test.vmem BOARD=nexysvideo CORE=cv32e40x
-```
+[Ibex](https://github.com/lowRISC/ibex).  This is currently the only supported
+main core for the demo design.
 
 If the desired board is not among the few supported boards, then you first need
 to create a constraint file (`*.xdc` file) which specifies the pin connections

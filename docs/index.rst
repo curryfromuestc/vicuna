@@ -13,11 +13,8 @@ and implements all vector load and store, vector integer [#f1]_,
 vector fixed-point, vector integer reduction, vector mask, and vector permutation instructions.
 
 Vicuna is a coprocessor and thus requires a main processor to function.
-It uses the `OpenHW Group's CORE-V eXtension Interface (CORE-V-XIF)
-<https://docs.openhwgroup.org/projects/openhw-group-core-v-xif/>`__
-as interface to the main core.
-Currently, the `CV32E40X core <https://github.com/openhwgroup/cv32e40x>`__
-or a modified version of the `Ibex core <https://github.com/lowRISC/ibex>`__
+It directly couples to the main core using explicit issue/commit/result signals.
+Currently, a modified version of the `Ibex core <https://github.com/lowRISC/ibex>`__
 serves as the main core.
 
 Vicuna is extensively configurable.

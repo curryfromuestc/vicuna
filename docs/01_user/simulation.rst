@@ -66,10 +66,8 @@ which avoids re-generating the model if the RTL code has not changed
 (e.g., append ``PROJ_DIR=/desired/path/to/simulation/model`` to the ``make`` command).
 
 You may specify the desired main core with the environment variable ``CORE``.
-Currently, a modified version of `Ibex <https://github.com/lowRISC/ibex>`__ (the default)
-or `CV32E40X <https://github.com/openhwgroup/cv32e40x>`__ are supported.
-Set ``CORE`` to either ``ibex`` or ``cv32e40x`` to select one of these explicitly
-(e.g., append ``CORE=cv32e40x`` to the ``make`` command to use CV32E40X instead of Ibex).
+Currently, only a modified version of `Ibex <https://github.com/lowRISC/ibex>`__
+is supported, so ``CORE`` must be set to ``ibex``.
 
 
 Simulating with Vivado or Questasim

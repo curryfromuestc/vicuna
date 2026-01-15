@@ -44,13 +44,9 @@ if {[string first "ibex" $core_dir] != -1} {
     lappend src_list "$core_dir/syn/rtl/prim_clock_gating.v"
     set dv_utils "$core_dir/vendor/lowrisc_ip/dv/sv/dv_utils/"
     set prim "$core_dir/vendor/lowrisc_ip/ip/prim/rtl/"
-} elseif {[string first "cv32e40x" $core_dir] != -1} {
-    set main_core "MAIN_CORE_CV32E40X"
-    lappend src_list "$core_dir/rtl/include/cv32e40x_pkg.sv"
-    foreach file [glob -type f $core_dir\/*rtl\/*\[a-z,_\]*.sv] {
-        lappend src_list $file
-    }
-    lappend src_list "$core_dir/bhv/cv32e40x_sim_clock_gate.sv"
+} else {
+    puts "ERROR: Only Ibex is supported as main core."
+    exit 2
 }
 foreach file [glob -type f $vproc_dir\/*rtl\/*\[a-z,_\]*.sv] {
     lappend src_list $file

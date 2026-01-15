@@ -126,14 +126,14 @@
   <path d="m14 18h16l4 6-4 6h-16l-4-6z" fill="#cbff6c"/>
  </g>
  <g font-family="Cantarell" font-weight="bold" letter-spacing=".052917px" stroke-width=".26458" text-anchor="middle">
-  <text x="22" y="22.999689" font-size="4.9389px" text-align="center" style="line-height:5px" xml:space="preserve"><tspan x="22" y="22.999689" text-align="center">XIF</tspan><tspan x="22.026459" y="27.999689" text-align="center">issue</tspan></text>
-  <text x="22" y="10" font-size="4.5861px" text-align="center" style="line-height:4px" xml:space="preserve"><tspan x="22" y="10" text-align="center">eXtension</tspan><tspan x="22.026459" y="14" text-align="center">Interface</tspan></text>
-  <text x="22.066147" y="6" font-size="4.5861px" text-align="center" style="line-height:4.64286px" xml:space="preserve"><tspan x="22" y="6" font-family="Cantarell" font-size="4.2333px" font-weight="normal" letter-spacing="-.13229px" stroke-width=".26458" text-align="center" text-anchor="middle" word-spacing=".26458px">OpenHW Group</tspan></text>
+  <text x="22" y="22.999689" font-size="4.9389px" text-align="center" style="line-height:5px" xml:space="preserve"><tspan x="22" y="22.999689" text-align="center">CPI</tspan><tspan x="22.026459" y="27.999689" text-align="center">issue</tspan></text>
+  <text x="22" y="10" font-size="4.5861px" text-align="center" style="line-height:4px" xml:space="preserve"><tspan x="22" y="10" text-align="center">Direct</tspan><tspan x="22.026459" y="14" text-align="center">Interface</tspan></text>
+  <text x="22.066147" y="6" font-size="4.5861px" text-align="center" style="line-height:4.64286px" xml:space="preserve"><tspan x="22" y="6" font-family="Cantarell" font-size="4.2333px" font-weight="normal" letter-spacing="-.13229px" stroke-width=".26458" text-align="center" text-anchor="middle" word-spacing=".26458px">Ibex CPI</tspan></text>
  </g>
  <path d="m14 36h16l4 6-4 6h-16l-4-6z" fill="#cbff6c" stroke="#000" stroke-width=".6"/>
- <text x="22" y="40.999687" fill="#000000" font-family="Cantarell" font-size="4.9389px" font-weight="bold" letter-spacing=".052917px" stroke-width=".26458" text-align="center" text-anchor="middle" style="line-height:5px" xml:space="preserve"><tspan x="22" y="40.999687" text-align="center">XIF</tspan><tspan x="22.026459" y="45.999687" text-align="center">mem</tspan></text>
+ <text x="22" y="40.999687" fill="#000000" font-family="Cantarell" font-size="4.9389px" font-weight="bold" letter-spacing=".052917px" stroke-width=".26458" text-align="center" text-anchor="middle" style="line-height:5px" xml:space="preserve"><tspan x="22" y="40.999687" text-align="center">CPI</tspan><tspan x="22.026459" y="45.999687" text-align="center">mem</tspan></text>
  <path d="m14 54h16l4 6-4 6h-16l-4-6z" fill="#cbff6c" stroke="#000" stroke-width=".6"/>
- <text x="22" y="58.999687" fill="#000000" font-family="Cantarell" font-size="4.9389px" font-weight="bold" letter-spacing=".052917px" stroke-width=".26458" text-align="center" text-anchor="middle" style="line-height:5px" xml:space="preserve"><tspan x="22" y="58.999687" text-align="center">XIF</tspan><tspan x="22.026459" y="63.999687" text-align="center">result</tspan></text>
+ <text x="22" y="58.999687" fill="#000000" font-family="Cantarell" font-size="4.9389px" font-weight="bold" letter-spacing=".052917px" stroke-width=".26458" text-align="center" text-anchor="middle" style="line-height:5px" xml:space="preserve"><tspan x="22" y="58.999687" text-align="center">CPI</tspan><tspan x="22.026459" y="63.999687" text-align="center">result</tspan></text>
  <ellipse cx="164" cy="46.5" rx="39" ry="11.5" fill="none" stroke="#000" stroke-linecap="round" stroke-width=".25"/>
  <path d="m163.88 58c0 15.948-9.9629 25.912-9.9629 25.912l0.17578 0.17578s10.037-10.036 10.037-26.088z" color="#000000" style="-inkscape-stroke:none"/>
  <g fill-rule="evenodd" stroke-linejoin="round">

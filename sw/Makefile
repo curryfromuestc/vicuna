@@ -28,8 +28,12 @@ else ifeq ($(COMPILER),llvm)
                              sed -n '/clang-[0-9][0-9]*$$/p' |                \
                              awk -F"-" '$$NF>=14' | (cat && echo clang) |     \
                              head -n 1) --target=riscv32
-    RISCV_DUMP          := llvm-objdump
-    RISCV_OBCP          := llvm-objcopy
+    RISCV_DUMP          := $(shell find `echo $$PATH | sed 's/:/ /g'`         \
+                             -maxdepth 1 -name 'llvm-objdump*' |              \
+                             (cat && echo llvm-objdump) | head -n 1)
+    RISCV_OBCP          := $(shell find `echo $$PATH | sed 's/:/ /g'`         \
+                             -maxdepth 1 -name 'llvm-objcopy*' |              \
+                             (cat && echo llvm-objcopy) | head -n 1)
     ARCH                := rv32imzve32x
     CC_SPECIFIC_OPTIONS := -fuse-ld=lld -Wno-unused-command-line-argument
     LD_SCRIPT           := $(SW_DIR)/lld_link.ld

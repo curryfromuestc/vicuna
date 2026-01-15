@@ -5,20 +5,20 @@
     // Assert that only the main core does not attempt to offload a speculative instruction
     assert property (
         @(posedge clk_i)
-        xif_issue_if.issue_valid |-> instr_state_q[xif_issue_if.issue_req.id] != INSTR_SPECULATIVE
+        issue_valid_i |-> instr_state_q[issue_id_i] != INSTR_SPECULATIVE
     ) else begin
         $error("attempt to offload instruction ID %d, which is still speculative",
-               xif_issue_if.issue_req.id);
+               issue_id_i);
     end
 
     // Assert that the main core does not commit a valid instruction that is not speculative
     assert property (
         @(posedge clk_i)
-        xif_commit_if.commit_valid |-> (
-            (instr_state_q[xif_commit_if.commit.id] != INSTR_COMMITTED) &
-            (instr_state_q[xif_commit_if.commit.id] != INSTR_KILLED)
+        commit_valid_i |-> (
+            (instr_state_q[commit_id_i] != INSTR_COMMITTED) &
+            (instr_state_q[commit_id_i] != INSTR_KILLED)
         )
     ) else begin
         $error("attempt to commit instruction ID %d, which already had a commit transaction",
-               xif_commit_if.commit.id);
+               commit_id_i);
     end

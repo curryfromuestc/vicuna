@@ -46,8 +46,21 @@ module vproc_lsu import vproc_pkg::*; #(
         output logic                  trans_complete_exc_o,
         output logic [5:0]            trans_complete_exccode_o,
 
-        vproc_xif.coproc_mem          xif_mem_if,
-        vproc_xif.coproc_mem_result   xif_memres_if
+        output logic                  vlsu_mem_valid_o,
+        input  logic                  vlsu_mem_ready_i,
+        output logic [XIF_ID_W-1:0]   vlsu_mem_id_o,
+        output logic [31:0]           vlsu_mem_addr_o,
+        output logic                  vlsu_mem_we_o,
+        output logic [VMEM_W/8-1:0]   vlsu_mem_be_o,
+        output logic [VMEM_W-1:0]     vlsu_mem_wdata_o,
+        output logic                  vlsu_mem_last_o,
+        output logic                  vlsu_mem_spec_o,
+        input  logic                  vlsu_mem_resp_exc_i,
+        input  logic [5:0]            vlsu_mem_resp_exccode_i,
+        input  logic                  vlsu_mem_result_valid_i,
+        input  logic [XIF_ID_W-1:0]   vlsu_mem_result_id_i,
+        input  logic [VMEM_W-1:0]     vlsu_mem_result_rdata_i,
+        input  logic                  vlsu_mem_result_err_i
     );
 
     // reduced LSU state for passing through the queue
@@ -124,7 +137,7 @@ module vproc_lsu import vproc_pkg::*; #(
                     mem_exc_q   <= mem_exc_d;
                 end
             end
-            assign state_req_ready = ~state_req_valid_q | (xif_mem_if.mem_valid & xif_mem_if.mem_ready) | (~state_req_stall & ~xif_mem_if.mem_valid);
+            assign state_req_ready = ~state_req_valid_q | (vlsu_mem_valid_o & vlsu_mem_ready_i) | (~state_req_stall & ~vlsu_mem_valid_o);
         end else begin
             always_comb begin
                 state_req_valid_q = state_req_valid_d;
@@ -138,7 +151,7 @@ module vproc_lsu import vproc_pkg::*; #(
                 // always need a flip-flop for the exception flag
                 mem_exc_q <= mem_exc_d;
             end
-            assign state_req_ready = (xif_mem_if.mem_valid & xif_mem_if.mem_ready) | (~state_req_stall & ~xif_mem_if.mem_valid);
+            assign state_req_ready = (vlsu_mem_valid_o & vlsu_mem_ready_i) | (~state_req_stall & ~vlsu_mem_valid_o);
         end
 
         // Note: The stages receiving memory data and writing it to vector
@@ -287,17 +300,14 @@ module vproc_lsu import vproc_pkg::*; #(
     assign req_suppress = (instr_state_i[state_req_q.id] == INSTR_KILLED) | state_req_q.vl_part_0;
 
     // memory request (keep requesting next access while addressing is not complete)
-    assign xif_mem_if.mem_valid     = state_req_valid_q & ~req_suppress & ~state_req_stall & (~mem_exc_q | state_req_q.first_cycle);
-    assign xif_mem_if.mem_req.id    = state_req_q.id;
-    assign xif_mem_if.mem_req.addr  = VLSU_FLAGS[VLSU_ALIGNED_UNITSTRIDE] ? {req_addr_q[31:$clog2(VMEM_W/8)], {$clog2(VMEM_W/8){1'b0}}} : req_addr_q;
-    assign xif_mem_if.mem_req.mode  = '0;
-    assign xif_mem_if.mem_req.we    = state_req_q.mode.lsu.store;
-    assign xif_mem_if.mem_req.size  = {1'b0, state_req_q.mode.lsu.eew};
-    assign xif_mem_if.mem_req.be    = wmask_buf_q;
-    assign xif_mem_if.mem_req.attr  = '0;
-    assign xif_mem_if.mem_req.wdata = wdata_buf_q;
-    assign xif_mem_if.mem_req.last  = state_req_q.last_cycle;
-    assign xif_mem_if.mem_req.spec  = '0;
+    assign vlsu_mem_valid_o = state_req_valid_q & ~req_suppress & ~state_req_stall & (~mem_exc_q | state_req_q.first_cycle);
+    assign vlsu_mem_id_o    = state_req_q.id;
+    assign vlsu_mem_addr_o  = VLSU_FLAGS[VLSU_ALIGNED_UNITSTRIDE] ? {req_addr_q[31:$clog2(VMEM_W/8)], {$clog2(VMEM_W/8){1'b0}}} : req_addr_q;
+    assign vlsu_mem_we_o    = state_req_q.mode.lsu.store;
+    assign vlsu_mem_be_o    = wmask_buf_q;
+    assign vlsu_mem_wdata_o = wdata_buf_q;
+    assign vlsu_mem_last_o  = state_req_q.last_cycle;
+    assign vlsu_mem_spec_o  = '0;
 
     // monitor the memory response for exceptions
     always_comb begin
@@ -305,7 +315,7 @@ module vproc_lsu import vproc_pkg::*; #(
         if (state_req_q.first_cycle | ~mem_exc_q) begin
             // reset the exception flag in the first cycle, unless there is an
             // exception
-            mem_exc_d = xif_mem_if.mem_valid & xif_mem_if.mem_ready & xif_mem_if.mem_resp.exc;
+            mem_exc_d = vlsu_mem_valid_o & vlsu_mem_ready_i & vlsu_mem_resp_exc_i;
         end
     end
 
@@ -323,8 +333,8 @@ module vproc_lsu import vproc_pkg::*; #(
         state_req_red.res_store   = state_req_q.res_store;
         state_req_red.res_shift   = state_req_q.res_shift;
         state_req_red.suppressed  = req_suppress;
-        state_req_red.exc         = xif_mem_if.mem_resp.exc & ~req_suppress;
-        state_req_red.exccode     = xif_mem_if.mem_resp.exccode;
+        state_req_red.exc         = vlsu_mem_resp_exc_i & ~req_suppress;
+        state_req_red.exccode     = vlsu_mem_resp_exccode_i;
     end
     logic         deq_valid; // LSU queue dequeue valid signal
     logic         deq_ready;
@@ -348,11 +358,11 @@ module vproc_lsu import vproc_pkg::*; #(
     );
 
     // XIF mem_result_valid is asserted and the memory result's instruction ID matches
-    logic xif_mem_result_id_valid;
-    assign xif_mem_result_id_valid = xif_memres_if.mem_result_valid &
-                                    (xif_memres_if.mem_result.id == deq_state.id);
+    logic vlsu_mem_result_id_valid;
+    assign vlsu_mem_result_id_valid = vlsu_mem_result_valid_i &
+                                    (vlsu_mem_result_id_i == deq_state.id);
 
-    assign deq_ready           = xif_mem_result_id_valid | deq_state.suppressed | mem_err_d;
+    assign deq_ready           = vlsu_mem_result_id_valid | deq_state.suppressed | mem_err_d;
     assign state_rdata_valid_d = deq_valid & deq_ready;
 
     // monitor the memory result for bus errors and the queue for exceptions
@@ -362,7 +372,7 @@ module vproc_lsu import vproc_pkg::*; #(
         if (deq_valid & (deq_state.first_cycle | ~mem_err_q)) begin
             // reset the error flag in the first cycle, unless there is a bus
             // error or an exception occured during the request
-            mem_err_d     = deq_state.exc | (xif_mem_result_id_valid & xif_memres_if.mem_result.err);
+            mem_err_d     = deq_state.exc | (vlsu_mem_result_id_valid & vlsu_mem_result_err_i);
             mem_exccode_d = deq_state.exc ? deq_state.exccode : (
                 // bus error translates to a load/store access fault exception
                 deq_state.mode.store ? 6'h07 : 6'h05
@@ -399,7 +409,7 @@ module vproc_lsu import vproc_pkg::*; #(
     end
 
     // load data:
-    assign rdata_buf_d = xif_memres_if.mem_result.rdata;
+    assign rdata_buf_d = vlsu_mem_result_rdata_i;
 
     // load data conversion:
     logic [VMEM_W/8-1:0] rdata_unit_vl_mask, rdata_unit_vdmsk;

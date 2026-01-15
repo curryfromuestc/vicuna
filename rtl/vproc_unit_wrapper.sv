@@ -51,8 +51,21 @@ module vproc_unit_wrapper import vproc_pkg::*; #(
 
         input  instr_state [XIF_ID_CNT         -1:0] instr_state_i,
 
-        vproc_xif.coproc_mem                         xif_mem_if,
-        vproc_xif.coproc_mem_result                  xif_memres_if,
+        output logic                                 vlsu_mem_valid_o,
+        input  logic                                 vlsu_mem_ready_i,
+        output logic    [XIF_ID_W              -1:0] vlsu_mem_id_o,
+        output logic    [31:0]                       vlsu_mem_addr_o,
+        output logic                                 vlsu_mem_we_o,
+        output logic    [MAX_OP_W/8           -1:0] vlsu_mem_be_o,
+        output logic    [MAX_OP_W             -1:0] vlsu_mem_wdata_o,
+        output logic                                 vlsu_mem_last_o,
+        output logic                                 vlsu_mem_spec_o,
+        input  logic                                 vlsu_mem_resp_exc_i,
+        input  logic    [5:0]                        vlsu_mem_resp_exccode_i,
+        input  logic                                 vlsu_mem_result_valid_i,
+        input  logic    [XIF_ID_W              -1:0] vlsu_mem_result_id_i,
+        input  logic    [MAX_OP_W             -1:0] vlsu_mem_result_rdata_i,
+        input  logic                                 vlsu_mem_result_err_i,
 
         output logic                                 trans_complete_valid_o,
         input  logic                                 trans_complete_ready_i,
@@ -105,8 +118,21 @@ module vproc_unit_wrapper import vproc_pkg::*; #(
                 .trans_complete_id_o      ( trans_complete_id_o                         ),
                 .trans_complete_exc_o     ( trans_complete_exc_o                        ),
                 .trans_complete_exccode_o ( trans_complete_exccode_o                    ),
-                .xif_mem_if               ( xif_mem_if                                  ),
-                .xif_memres_if            ( xif_memres_if                               )
+                .vlsu_mem_valid_o         ( vlsu_mem_valid_o                            ),
+                .vlsu_mem_ready_i         ( vlsu_mem_ready_i                            ),
+                .vlsu_mem_id_o            ( vlsu_mem_id_o                               ),
+                .vlsu_mem_addr_o          ( vlsu_mem_addr_o                             ),
+                .vlsu_mem_we_o            ( vlsu_mem_we_o                               ),
+                .vlsu_mem_be_o            ( vlsu_mem_be_o                               ),
+                .vlsu_mem_wdata_o         ( vlsu_mem_wdata_o                            ),
+                .vlsu_mem_last_o          ( vlsu_mem_last_o                             ),
+                .vlsu_mem_spec_o          ( vlsu_mem_spec_o                             ),
+                .vlsu_mem_resp_exc_i      ( vlsu_mem_resp_exc_i                         ),
+                .vlsu_mem_resp_exccode_i  ( vlsu_mem_resp_exccode_i                     ),
+                .vlsu_mem_result_valid_i  ( vlsu_mem_result_valid_i                     ),
+                .vlsu_mem_result_id_i     ( vlsu_mem_result_id_i                        ),
+                .vlsu_mem_result_rdata_i  ( vlsu_mem_result_rdata_i                     ),
+                .vlsu_mem_result_err_i    ( vlsu_mem_result_err_i                       )
             );
             always_comb begin
                 pipe_out_instr_id_o = unit_out_ctrl.id;

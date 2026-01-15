@@ -13,7 +13,7 @@
     // Assert that there is no memory result transaction while dequeueing a suppressed request
     assert property (
         @(posedge clk_i)
-        (deq_valid & xif_mem_result_id_valid) |-> ~deq_state.suppressed
+        (deq_valid & vlsu_mem_result_id_valid) |-> ~deq_state.suppressed
     ) else begin
         $error("incoming memory result transaction while dequeueing a suppressed request");
     end
@@ -21,7 +21,7 @@
     // Assert that there is no memory result transaction while dequeueing a failed request
     assert property (
         @(posedge clk_i)
-        (deq_valid & xif_mem_result_id_valid) |-> ~deq_state.exc
+        (deq_valid & vlsu_mem_result_id_valid) |-> ~deq_state.exc
     ) else begin
         $error("incoming memory result transaction while dequeueing a failed request");
     end

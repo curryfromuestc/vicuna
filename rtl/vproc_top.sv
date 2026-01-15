@@ -68,21 +68,51 @@ module vproc_top import vproc_pkg::*; #(
     logic [31:0] sdata_rdata;
 
     // Vector Unit Interface
-    localparam X_NUM_RS = 2;
-    localparam X_ID_WIDTH = 3;
-    localparam X_RFR_WIDTH = 32;
-    localparam X_RFW_WIDTH = 32;
-    localparam X_MISA = 0;
-    vproc_xif #(
-        .X_NUM_RS    ( X_NUM_RS    ),
-        .X_ID_WIDTH  ( X_ID_WIDTH  ),
-        .X_MEM_WIDTH ( VMEM_W      ),
-        .X_RFR_WIDTH ( X_RFR_WIDTH ),
-        .X_RFW_WIDTH ( X_RFW_WIDTH ),
-        .X_MISA      ( X_MISA      )
-    ) vcore_xif ();
+    localparam int unsigned X_ID_WIDTH = 3;
     logic        vect_pending_load;
     logic        vect_pending_store;
+    logic        issue_valid;
+    logic        issue_ready;
+    logic [31:0] issue_instr;
+    logic [1:0]  issue_mode;
+    logic [X_ID_WIDTH-1:0] issue_id;
+    logic [31:0] issue_rs1;
+    logic [31:0] issue_rs2;
+    logic [1:0]  issue_rs_valid;
+    logic        issue_accept;
+    logic        issue_writeback;
+    logic        issue_dualwrite;
+    logic [2:0]  issue_dualread;
+    logic        issue_loadstore;
+    logic        issue_exc;
+    logic        commit_valid;
+    logic [X_ID_WIDTH-1:0] commit_id;
+    logic        commit_kill;
+    logic        result_valid;
+    logic        result_ready;
+    logic [X_ID_WIDTH-1:0] result_id;
+    logic [31:0] result_data;
+    logic [4:0]  result_rd;
+    logic        result_we;
+    logic        result_exc;
+    logic [5:0]  result_exccode;
+    logic        result_err;
+    logic        result_dbg;
+    logic        vlsu_mem_valid;
+    logic        vlsu_mem_ready;
+    logic [X_ID_WIDTH-1:0] vlsu_mem_id;
+    logic [31:0] vlsu_mem_addr;
+    logic        vlsu_mem_we;
+    logic [VMEM_W/8-1:0] vlsu_mem_be;
+    logic [VMEM_W-1:0] vlsu_mem_wdata;
+    logic        vlsu_mem_last;
+    logic        vlsu_mem_spec;
+    logic        vlsu_mem_resp_exc;
+    logic [5:0]  vlsu_mem_resp_exccode;
+    logic        vlsu_mem_result_valid;
+    logic [X_ID_WIDTH-1:0] vlsu_mem_result_id;
+    logic [VMEM_W-1:0] vlsu_mem_result_rdata;
+    logic        vlsu_mem_result_err;
 
     // CSR register interface for Vector Unit
     localparam int unsigned VECT_CSR_CNT = 7;
@@ -101,7 +131,6 @@ module vproc_top import vproc_pkg::*; #(
     };
 
 `ifdef MAIN_CORE_IBEX
-    localparam bit USE_XIF_MEM = '0;
 
     logic        cpi_instr_valid;
     logic [31:0] cpi_instr;
@@ -196,162 +225,34 @@ module vproc_top import vproc_pkg::*; #(
     end
     always_comb begin
         cpi_instr_id_d = cpi_instr_id_q;
-        if (vcore_xif.issue_ready & vcore_xif.issue_valid) begin
+        if (issue_ready & issue_valid) begin
             cpi_instr_id_d = cpi_instr_id_q + {{X_ID_WIDTH-1{1'b0}}, 1'b1};
         end
     end
-    assign cpi_commit_d = vcore_xif.issue_valid & vcore_xif.issue_ready & vcore_xif.issue_resp.accept;
+    assign cpi_commit_d = issue_valid & issue_ready & issue_accept;
 
-    assign vcore_xif.issue_valid        = cpi_instr_valid;
-    assign vcore_xif.issue_req.instr    = cpi_instr;
-    assign vcore_xif.issue_req.mode     = '0;
-    assign vcore_xif.issue_req.id       = cpi_instr_id_q;
-    assign vcore_xif.issue_req.rs[0]    = cpi_x_rs1;
-    assign vcore_xif.issue_req.rs[1]    = cpi_x_rs2;
-    assign vcore_xif.issue_req.rs_valid = 2'b11;
+    assign issue_valid    = cpi_instr_valid;
+    assign issue_instr    = cpi_instr;
+    assign issue_mode     = '0;
+    assign issue_id       = cpi_instr_id_q;
+    assign issue_rs1      = cpi_x_rs1;
+    assign issue_rs2      = cpi_x_rs2;
+    assign issue_rs_valid = 2'b11;
 
-    assign cpi_instr_gnt     = vcore_xif.issue_ready;
-    assign cpi_instr_illegal = ~vcore_xif.issue_resp.accept;
-    assign cpi_xreg_wait     = vcore_xif.issue_resp.writeback;
+    assign cpi_instr_gnt     = issue_ready;
+    assign cpi_instr_illegal = ~issue_accept;
+    assign cpi_xreg_wait     = issue_writeback;
 
-    assign vcore_xif.commit_valid       = cpi_commit_q;
-    assign vcore_xif.commit.id          = cpi_instr_id_q2;
-    assign vcore_xif.commit.commit_kill = 1'b0;
+    assign commit_valid = cpi_commit_q;
+    assign commit_id    = cpi_instr_id_q2;
+    assign commit_kill  = 1'b0;
 
-    assign vcore_xif.result_ready = 1'b1;
-    assign cpi_result_valid       = vcore_xif.result_valid & vcore_xif.result.we;
-    assign cpi_xreg               = vcore_xif.result.data;
-
-`else
-`ifdef MAIN_CORE_CV32E40X
-    localparam bit USE_XIF_MEM = VMEM_W == 32;
-
-    // eXtension Interface
-    if_xif #(
-        .X_NUM_RS    ( 2  ),
-        .X_MEM_WIDTH ( 32 ),
-        .X_RFR_WIDTH ( 32 ),
-        .X_RFW_WIDTH ( 32 ),
-        .X_MISA      ( '0 )
-    ) host_xif();
-
-    cv32e40x_core #(
-        .X_EXT               ( 1'b1          )
-    ) core (
-        .clk_i               ( clk_i         ),
-        .rst_ni              ( rst_ni        ),
-        .scan_cg_en_i        ( 1'b0          ),
-        .boot_addr_i         ( 32'h00000080  ),
-        .dm_exception_addr_i ( '0            ),
-        .dm_halt_addr_i      ( '0            ),
-        .mhartid_i           ( '0            ),
-        .mimpid_patch_i      ( '0            ),
-        .mtvec_addr_i        ( 32'h00000000  ),
-        .instr_req_o         ( instr_req     ),
-        .instr_gnt_i         ( instr_gnt     ),
-        .instr_rvalid_i      ( instr_rvalid  ),
-        .instr_addr_o        ( instr_addr    ),
-        .instr_memtype_o     (               ),
-        .instr_prot_o        (               ),
-        .instr_dbg_o         (               ),
-        .instr_rdata_i       ( instr_rdata   ),
-        .instr_err_i         ( instr_err     ),
-        .data_req_o          ( sdata_req     ),
-        .data_gnt_i          ( sdata_gnt     ),
-        .data_rvalid_i       ( sdata_rvalid  ),
-        .data_addr_o         ( sdata_addr    ),
-        .data_be_o           ( sdata_be      ),
-        .data_we_o           ( sdata_we      ),
-        .data_wdata_o        ( sdata_wdata   ),
-        .data_memtype_o      (               ),
-        .data_prot_o         (               ),
-        .data_dbg_o          (               ),
-        .data_atop_o         (               ),
-        .data_rdata_i        ( sdata_rdata   ),
-        .data_err_i          ( sdata_err     ),
-        .data_exokay_i       ( 1'b0          ),
-        .mcycle_o            (               ),
-        .xif_compressed_if   ( host_xif      ),
-        .xif_issue_if        ( host_xif      ),
-        .xif_commit_if       ( host_xif      ),
-        .xif_mem_if          ( host_xif      ),
-        .xif_mem_result_if   ( host_xif      ),
-        .xif_result_if       ( host_xif      ),
-        .irq_i               ( '0            ),
-        .clic_irq_i          ( '0            ),
-        .clic_irq_id_i       ( '0            ),
-        .clic_irq_level_i    ( '0            ),
-        .clic_irq_priv_i     ( '0            ),
-        .clic_irq_shv_i      ( '0            ),
-        .fencei_flush_req_o  (               ),
-        .fencei_flush_ack_i  ( 1'b0          ),
-        .debug_req_i         ( 1'b0          ),
-        .debug_havereset_o   (               ),
-        .debug_running_o     (               ),
-        .debug_halted_o      (               ),
-        .fetch_enable_i      ( 1'b1          ),
-        .core_sleep_o        (               )
-    );
-
-    assign vcore_xif.issue_valid         = host_xif.issue_valid;
-    assign host_xif.issue_ready          = vcore_xif.issue_ready;
-    assign vcore_xif.issue_req.instr     = host_xif.issue_req.instr;
-    assign vcore_xif.issue_req.mode      = host_xif.issue_req.mode;
-    assign vcore_xif.issue_req.id        = host_xif.issue_req.id;
-    assign vcore_xif.issue_req.rs        = host_xif.issue_req.rs;
-    assign vcore_xif.issue_req.rs_valid  = host_xif.issue_req.rs_valid;
-    assign host_xif.issue_resp.accept    = vcore_xif.issue_resp.accept;
-    assign host_xif.issue_resp.writeback = vcore_xif.issue_resp.writeback;
-    assign host_xif.issue_resp.dualwrite = vcore_xif.issue_resp.dualwrite;
-    assign host_xif.issue_resp.dualread  = vcore_xif.issue_resp.dualread;
-    assign host_xif.issue_resp.loadstore = vcore_xif.issue_resp.loadstore;
-    assign host_xif.issue_resp.exc       = vcore_xif.issue_resp.exc;
-
-    assign vcore_xif.commit_valid       = host_xif.commit_valid;
-    assign vcore_xif.commit.id          = host_xif.commit.id;
-    assign vcore_xif.commit.commit_kill = host_xif.commit.commit_kill;
-
-    assign host_xif.result_valid   = vcore_xif.result_valid;
-    assign vcore_xif.result_ready  = host_xif.result_ready;
-    assign host_xif.result.id      = vcore_xif.result.id;
-    assign host_xif.result.data    = vcore_xif.result.data;
-    assign host_xif.result.rd      = vcore_xif.result.rd;
-    assign host_xif.result.we      = vcore_xif.result.we;
-    assign host_xif.result.exc     = vcore_xif.result.exc;
-    assign host_xif.result.exccode = vcore_xif.result.exccode;
-    assign host_xif.result.err     = vcore_xif.result.err;
-    assign host_xif.result.dbg     = vcore_xif.result.dbg;
-
-    if (USE_XIF_MEM) begin
-        assign host_xif.mem_valid         = vcore_xif.mem_valid;
-        assign vcore_xif.mem_ready        = host_xif.mem_ready;
-        assign host_xif.mem_req.id        = vcore_xif.mem_req.id;
-        assign host_xif.mem_req.addr      = vcore_xif.mem_req.addr;
-        assign host_xif.mem_req.mode      = vcore_xif.mem_req.mode;
-        assign host_xif.mem_req.we        = vcore_xif.mem_req.we;
-        assign host_xif.mem_req.size      = vcore_xif.mem_req.size;
-        assign host_xif.mem_req.be        = vcore_xif.mem_req.be;
-        assign host_xif.mem_req.attr      = vcore_xif.mem_req.attr;
-        assign host_xif.mem_req.wdata     = vcore_xif.mem_req.wdata;
-        assign host_xif.mem_req.last      = vcore_xif.mem_req.last;
-        assign host_xif.mem_req.spec      = vcore_xif.mem_req.spec;
-        assign vcore_xif.mem_resp.exc     = host_xif.mem_resp.exc;
-        assign vcore_xif.mem_resp.exccode = host_xif.mem_resp.exccode;
-        assign vcore_xif.mem_resp.dbg     = host_xif.mem_resp.dbg;
-        assign vcore_xif.mem_result_valid = host_xif.mem_result_valid;
-        assign vcore_xif.mem_result.id    = host_xif.mem_result.id;
-        assign vcore_xif.mem_result.rdata = host_xif.mem_result.rdata;
-        assign vcore_xif.mem_result.err   = host_xif.mem_result.err;
-        assign vcore_xif.mem_result.dbg   = host_xif.mem_result.dbg;
-    end
-
-    assign vect_csr_we    = '{default:'0};
-    assign vect_csr_wdata = '{default:'0};
+    assign result_ready   = 1'b1;
+    assign cpi_result_valid = result_valid & result_we;
+    assign cpi_xreg         = result_data;
 
 `else
-    localparam bit USE_XIF_MEM = '0;
-    $fatal(1, "One of the MAIN_CORE_* macros must be defined to select a main core.");
-`endif
+    $fatal(1, "MAIN_CORE_IBEX must be defined to select the main core.");
 `endif
 
 
@@ -416,11 +317,48 @@ module vproc_top import vproc_pkg::*; #(
         .clk_i              ( clk_i              ),
         .rst_ni             ( sync_rst_n         ),
 
-        .xif_issue_if       ( vcore_xif          ),
-        .xif_commit_if      ( vcore_xif          ),
-        .xif_mem_if         ( vcore_xif          ),
-        .xif_memres_if      ( vcore_xif          ),
-        .xif_result_if      ( vcore_xif          ),
+        .issue_valid_i      ( issue_valid        ),
+        .issue_ready_o      ( issue_ready        ),
+        .issue_instr_i      ( issue_instr        ),
+        .issue_mode_i       ( issue_mode         ),
+        .issue_id_i         ( issue_id           ),
+        .issue_rs1_i        ( issue_rs1          ),
+        .issue_rs2_i        ( issue_rs2          ),
+        .issue_rs_valid_i   ( issue_rs_valid     ),
+        .issue_accept_o     ( issue_accept       ),
+        .issue_writeback_o  ( issue_writeback    ),
+        .issue_dualwrite_o  ( issue_dualwrite    ),
+        .issue_dualread_o   ( issue_dualread     ),
+        .issue_loadstore_o  ( issue_loadstore    ),
+        .issue_exc_o        ( issue_exc          ),
+        .commit_valid_i     ( commit_valid       ),
+        .commit_id_i        ( commit_id          ),
+        .commit_kill_i      ( commit_kill        ),
+        .vlsu_mem_valid_o   ( vlsu_mem_valid     ),
+        .vlsu_mem_ready_i   ( vlsu_mem_ready     ),
+        .vlsu_mem_id_o      ( vlsu_mem_id        ),
+        .vlsu_mem_addr_o    ( vlsu_mem_addr      ),
+        .vlsu_mem_we_o      ( vlsu_mem_we        ),
+        .vlsu_mem_be_o      ( vlsu_mem_be        ),
+        .vlsu_mem_wdata_o   ( vlsu_mem_wdata     ),
+        .vlsu_mem_last_o    ( vlsu_mem_last      ),
+        .vlsu_mem_spec_o    ( vlsu_mem_spec      ),
+        .vlsu_mem_resp_exc_i     ( vlsu_mem_resp_exc      ),
+        .vlsu_mem_resp_exccode_i ( vlsu_mem_resp_exccode  ),
+        .vlsu_mem_result_valid_i ( vlsu_mem_result_valid  ),
+        .vlsu_mem_result_id_i    ( vlsu_mem_result_id     ),
+        .vlsu_mem_result_rdata_i ( vlsu_mem_result_rdata  ),
+        .vlsu_mem_result_err_i   ( vlsu_mem_result_err    ),
+        .result_valid_o     ( result_valid       ),
+        .result_ready_i     ( result_ready       ),
+        .result_id_o        ( result_id          ),
+        .result_data_o      ( result_data        ),
+        .result_rd_o        ( result_rd          ),
+        .result_we_o        ( result_we          ),
+        .result_exc_o       ( result_exc         ),
+        .result_exccode_o   ( result_exccode     ),
+        .result_err_o       ( result_err         ),
+        .result_dbg_o       ( result_dbg         ),
 
         .pending_load_o     ( vect_pending_load  ),
         .pending_store_o    ( vect_pending_store ),
@@ -441,31 +379,20 @@ module vproc_top import vproc_pkg::*; #(
         .pend_vreg_wr_map_o ( pend_vreg_wr_map_o )
     );
 
-    // Extract vector unit memory signals from extension interface
-    if (USE_XIF_MEM) begin
-        assign vdata_req                  = '0;
-        assign vdata_addr                 = '0;
-        assign vdata_we                   = '0;
-        assign vdata_be                   = '0;
-        assign vdata_wdata                = '0;
-        assign vdata_req_id               = '0;
-    end else begin
-        assign vdata_req                  = vcore_xif.mem_valid;
-        assign vcore_xif.mem_ready        = vdata_gnt;
-        assign vdata_addr                 = vcore_xif.mem_req.addr;
-        assign vdata_we                   = vcore_xif.mem_req.we;
-        assign vdata_be                   = vcore_xif.mem_req.be;
-        assign vdata_wdata                = vcore_xif.mem_req.wdata;
-        assign vdata_req_id               = vcore_xif.mem_req.id;
-        assign vcore_xif.mem_resp.exc     = '0;
-        assign vcore_xif.mem_resp.exccode = '0;
-        assign vcore_xif.mem_resp.dbg     = '0;
-        assign vcore_xif.mem_result_valid = vdata_rvalid;
-        assign vcore_xif.mem_result.id    = vdata_res_id;
-        assign vcore_xif.mem_result.rdata = vdata_rdata;
-        assign vcore_xif.mem_result.err   = vdata_err;
-        assign vcore_xif.mem_result.dbg   = '0;
-    end
+    // Extract vector unit memory signals from VLSU interface
+    assign vdata_req                 = vlsu_mem_valid;
+    assign vlsu_mem_ready            = vdata_gnt;
+    assign vdata_addr                = vlsu_mem_addr;
+    assign vdata_we                  = vlsu_mem_we;
+    assign vdata_be                  = vlsu_mem_be;
+    assign vdata_wdata               = vlsu_mem_wdata;
+    assign vdata_req_id              = vlsu_mem_id;
+    assign vlsu_mem_resp_exc         = '0;
+    assign vlsu_mem_resp_exccode     = '0;
+    assign vlsu_mem_result_valid     = vdata_rvalid;
+    assign vlsu_mem_result_id        = vdata_res_id;
+    assign vlsu_mem_result_rdata     = vdata_rdata;
+    assign vlsu_mem_result_err       = vdata_err;
 
     // Data arbiter for main core and vector unit
     logic                sdata_hold;
@@ -481,7 +408,7 @@ module vproc_top import vproc_pkg::*; #(
     logic                sdata_waiting, vdata_waiting;
     logic [31:0]         sdata_wait_addr;
     logic [X_ID_WIDTH-1:0] vdata_wait_id;
-    assign sdata_hold = ~USE_XIF_MEM & (vdata_req | vect_pending_store | (vect_pending_load & sdata_we));
+    assign sdata_hold = vdata_req | vect_pending_store | (vect_pending_load & sdata_we);
     always_comb begin
         data_req   = vdata_req | (sdata_req & ~sdata_hold);
         data_addr  = sdata_addr;
@@ -601,7 +528,7 @@ module vproc_top import vproc_pkg::*; #(
             // in case of pending vector loads / stores
             logic hold_mem;
             always_ff @(posedge clk_i) begin
-                hold_mem <= ~USE_XIF_MEM & ~vdata_req & vect_pending_store & vect_pending_load;
+                hold_mem <= ~vdata_req & vect_pending_store & vect_pending_load;
             end
             vproc_cache #(
                 .ADDR_BIT_W   ( 32                ),

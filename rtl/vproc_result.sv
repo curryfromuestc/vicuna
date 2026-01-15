@@ -34,7 +34,16 @@ module vproc_result #(
         input  logic [31:0]         result_csr_data_i,
         input  logic [31:0]         result_csr_data_delayed_i,
 
-        vproc_xif.coproc_result     xif_result_if
+        output logic                result_valid_o,
+        input  logic                result_ready_i,
+        output logic [XIF_ID_W-1:0] result_id_o,
+        output logic [31:0]         result_data_o,
+        output logic [4:0]          result_rd_o,
+        output logic                result_we_o,
+        output logic                result_exc_o,
+        output logic [5:0]          result_exccode_o,
+        output logic                result_err_o,
+        output logic                result_dbg_o
     );
 
     // Total count of instruction IDs used by the extension interface
@@ -138,7 +147,7 @@ module vproc_result #(
             result_empty_id = result_empty_id_q;
         end
     end
-    assign result_source_hold_d = xif_result_if.result_valid & ~xif_result_if.result_ready;
+    assign result_source_hold_d = result_valid_o & ~result_ready_i;
     always_comb begin
         result_source_d   = result_source;
         result_empty_id_d = result_empty_id;
@@ -165,15 +174,15 @@ module vproc_result #(
         end
 
         if (result_source == RESULT_SOURCE_EMPTY_BUF) begin
-            // clear the selected ID if the XIF interface is ready
-            instr_result_empty_d[result_empty_id] = ~xif_result_if.result_ready;
+            // clear the selected ID if the result interface is ready
+            instr_result_empty_d[result_empty_id] = ~result_ready_i;
         end
         if (result_source == RESULT_SOURCE_CSR_BUF) begin
-            result_csr_valid_d = ~xif_result_if.result_ready;
+            result_csr_valid_d = ~result_ready_i;
         end
 
-        // instr ID is added to buffer if another result takes precedence or XIF iface is not ready
-        if (result_empty_valid_i & ((result_source != RESULT_SOURCE_EMPTY) | ~xif_result_if.result_ready)) begin
+        // instr ID is added to buffer if another result takes precedence or result iface is not ready
+        if (result_empty_valid_i & ((result_source != RESULT_SOURCE_EMPTY) | ~result_ready_i)) begin
             instr_result_empty_d[result_empty_id_i] = 1'b1;
         end
         // CSR result is always buffered
@@ -186,52 +195,52 @@ module vproc_result #(
         end
     end
 
-    assign result_lsu_ready_o  =  (result_source == RESULT_SOURCE_LSU    ) & xif_result_if.result_ready;
-    assign result_xreg_ready_o =  (result_source == RESULT_SOURCE_XREG   ) & xif_result_if.result_ready;
-    assign result_csr_ready_o  = ((result_source == RESULT_SOURCE_CSR_BUF) & xif_result_if.result_ready) | ~result_csr_valid_q;
+    assign result_lsu_ready_o  =  (result_source == RESULT_SOURCE_LSU    ) & result_ready_i;
+    assign result_xreg_ready_o =  (result_source == RESULT_SOURCE_XREG   ) & result_ready_i;
+    assign result_csr_ready_o  = ((result_source == RESULT_SOURCE_CSR_BUF) & result_ready_i) | ~result_csr_valid_q;
 
     always_comb begin
-        xif_result_if.result_valid   = '0;
-        xif_result_if.result.id      = DONT_CARE_ZERO ? '0 : 'x; // always set if result_valid = 1
+        result_valid_o   = '0;
+        result_id_o      = DONT_CARE_ZERO ? '0 : 'x; // always set if result_valid = 1
 
         // note: the signals below are all '0 if not used to ensure that they remain stable during
         // a transaction
-        xif_result_if.result.data    = '0;
-        xif_result_if.result.rd      = '0;
-        xif_result_if.result.we      = '0;
-        xif_result_if.result.exc     = '0;
-        xif_result_if.result.exccode = '0;
-        xif_result_if.result.err     = '0;
-        xif_result_if.result.dbg     = '0;
+        result_data_o    = '0;
+        result_rd_o      = '0;
+        result_we_o      = '0;
+        result_exc_o     = '0;
+        result_exccode_o = '0;
+        result_err_o     = '0;
+        result_dbg_o     = '0;
 
         unique case (result_source)
             RESULT_SOURCE_EMPTY: begin
-                xif_result_if.result_valid = 1'b1;
-                xif_result_if.result.id    = result_empty_id_i;
+                result_valid_o = 1'b1;
+                result_id_o    = result_empty_id_i;
             end
             RESULT_SOURCE_EMPTY_BUF: begin
-                xif_result_if.result_valid = 1'b1;
-                xif_result_if.result.id    = result_empty_id;
+                result_valid_o = 1'b1;
+                result_id_o    = result_empty_id;
             end
             RESULT_SOURCE_LSU: begin
-                xif_result_if.result_valid   = 1'b1;
-                xif_result_if.result.id      = result_lsu_id_i;
-                xif_result_if.result.exc     = result_lsu_exc_i;
-                xif_result_if.result.exccode = result_lsu_exccode_i;
+                result_valid_o   = 1'b1;
+                result_id_o      = result_lsu_id_i;
+                result_exc_o     = result_lsu_exc_i;
+                result_exccode_o = result_lsu_exccode_i;
             end
             RESULT_SOURCE_XREG: begin
-                xif_result_if.result_valid = 1'b1;
-                xif_result_if.result.id    = result_xreg_id_i;
-                xif_result_if.result.data  = result_xreg_data_i;
-                xif_result_if.result.rd    = result_xreg_addr_i;
-                xif_result_if.result.we    = 1'b1;
+                result_valid_o = 1'b1;
+                result_id_o    = result_xreg_id_i;
+                result_data_o  = result_xreg_data_i;
+                result_rd_o    = result_xreg_addr_i;
+                result_we_o    = 1'b1;
             end
             RESULT_SOURCE_CSR_BUF: begin
-                xif_result_if.result_valid = 1'b1;
-                xif_result_if.result.id    = result_csr_id_q;
-                xif_result_if.result.data  = result_csr_delayed_q ? result_csr_data_delayed_i : result_csr_data_q;
-                xif_result_if.result.rd    = result_csr_addr_q;
-                xif_result_if.result.we    = 1'b1;
+                result_valid_o = 1'b1;
+                result_id_o    = result_csr_id_q;
+                result_data_o  = result_csr_delayed_q ? result_csr_data_delayed_i : result_csr_data_q;
+                result_rd_o    = result_csr_addr_q;
+                result_we_o    = 1'b1;
             end
             default: ;
         endcase

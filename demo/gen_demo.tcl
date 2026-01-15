@@ -63,7 +63,7 @@ lappend src_list "$vproc_dir/demo/rtl/uart_tx.sv"
 lappend src_list "$vproc_dir/rtl/vproc_pkg.sv"
 lappend src_list "$config_file"
 foreach file {
-    vproc_top.sv vproc_xif.sv vproc_core.sv vproc_decoder.sv vproc_lsu.sv vproc_alu.sv
+    vproc_top.sv vproc_core.sv vproc_decoder.sv vproc_lsu.sv vproc_alu.sv
     vproc_mul.sv vproc_mul_block.sv vproc_sld.sv vproc_elem.sv vproc_pending_wr.sv vproc_vregfile.sv
     vproc_vregpack.sv vproc_vregunpack.sv vproc_queue.sv vproc_result.sv vproc_pipeline.sv
     vproc_pipeline_wrapper.sv vproc_unit_wrapper.sv vproc_unit_mux.sv vproc_vreg_wr_mux.sv
@@ -88,28 +88,9 @@ if {[string first "ibex" $core_dir] != -1} {
     lappend src_list "$core_dir/syn/rtl/prim_clock_gating.v"
     lappend src_list "$core_dir/vendor/lowrisc_ip/dv/sv/dv_utils/"
     lappend src_list "$core_dir/vendor/lowrisc_ip/ip/prim/rtl/"
-} elseif {[string first "cv32e40x" $core_dir] != -1} {
-    set main_core "MAIN_CORE_CV32E40X"
-    lappend src_list "$core_dir/rtl/include/cv32e40x_pkg.sv"
-    foreach file {
-        if_xif.sv if_c_obi.sv cv32e40x_core.sv
-        cv32e40x_if_stage.sv cv32e40x_id_stage.sv cv32e40x_ex_stage.sv
-        cv32e40x_load_store_unit.sv cv32e40x_wb_stage.sv cv32e40x_register_file.sv
-        cv32e40x_register_file_wrapper.sv cv32e40x_cs_registers.sv cv32e40x_csr.sv
-        cv32e40x_a_decoder.sv           cv32e40x_decoder.sv              cv32e40x_pc_target.sv
-        cv32e40x_alignment_buffer.sv    cv32e40x_div.sv                  cv32e40x_pma.sv
-        cv32e40x_alu_b_cpop.sv          cv32e40x_popcnt.sv               cv32e40x_m_decoder.sv
-        cv32e40x_alu.sv                 cv32e40x_ff_one.sv               cv32e40x_prefetcher.sv
-        cv32e40x_b_decoder.sv           cv32e40x_i_decoder.sv            cv32e40x_prefetch_unit.sv
-        cv32e40x_compressed_decoder.sv  cv32e40x_controller_bypass.sv    cv32e40x_mpu.sv
-        cv32e40x_controller_fsm.sv      cv32e40x_instr_obi_interface.sv  cv32e40x_sleep_unit.sv
-        cv32e40x_controller.sv          cv32e40x_int_controller.sv       cv32e40x_mult.sv
-        cv32e40x_data_obi_interface.sv  cv32e40x_write_buffer.sv
-        cv32e40x_lsu_response_filter.sv
-    } {
-        lappend src_list "$core_dir/rtl/$file"
-    }
-    lappend src_list "$core_dir/bhv/cv32e40x_sim_clock_gate.sv"
+} else {
+    puts "ERROR: Only Ibex is supported as main core."
+    exit 2
 }
 add_files -fileset $obj -norecurse -scan_for_includes $src_list
 
